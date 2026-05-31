@@ -1,0 +1,192 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>حاسبة الجدوى الاستثمارية - DCF & IRR</title>
+    <style>
+        /* استيراد الخط */
+        @import url('https://fonts.googleapis.com/css2?family=Cairo:wght@300;400;600;700&display=swap');
+
+        /* تثبيت الألوان */
+        :root {
+            --primary-dark: #0f172a !important;
+            --accent-gold: #f59e0b !important;
+            --bg-color: #f8fafc !important;
+            --text-color: #334155 !important;
+            --success-color: #10b981 !important;
+            --danger-color: #ef4444 !important;
+            --white: #ffffff !important;
+        }
+
+        body { 
+            font-family: 'Cairo', sans-serif !important; 
+            background-color: var(--bg-color) !important; 
+            padding: 30px 15px !important; 
+            color: var(--text-color) !important; 
+        }
+
+        .container { max-width: 900px !important; margin: auto !important; }
+        
+        .card { 
+            background-color: var(--white) !important; 
+            padding: 30px !important; 
+            border-radius: 20px !important; 
+            box-shadow: 0 4px 20px rgba(0,0,0,0.08) !important; 
+            margin-bottom: 25px !important; 
+        }
+
+        h1 { color: var(--primary-dark) !important; text-align: center !important; margin-bottom: 25px !important; font-weight: 700 !important; }
+
+        /* التنبيهات */
+        .alert { padding: 15px !important; border-radius: 12px !important; font-size: 0.95em !important; line-height: 1.6 !important; margin-bottom: 20px !important; }
+        .alert-warning { background: #fffbeb !important; border-right: 5px solid var(--accent-gold) !important; color: #92400e !important; }
+        .alert-info { background: #f0f9ff !important; border-right: 5px solid #3b82f6 !important; color: #0369a1 !important; }
+        .alert-success { background: #ecfdf5 !important; border-right: 5px solid var(--success-color) !important; color: #065f46 !important; }
+
+        /* المدخلات */
+        .input-row { display: grid !important; grid-template-columns: 1fr 1fr auto !important; gap: 10px !important; margin-bottom: 20px !important; }
+        input { padding: 12px !important; border: 1px solid #cbd5e1 !important; border-radius: 10px !important; }
+        button { padding: 10px 20px !important; border: none !important; border-radius: 10px !important; cursor: pointer !important; color: white !important; font-weight: 600 !important; }
+        .btn-add { background-color: var(--primary-dark) !important; }
+        .btn-edit { background-color: #3b82f6 !important; margin-left: 5px !important; }
+        .btn-del { background-color: #danger-color !important; }
+
+        /* الجدول */
+        table { width: 100% !important; border-collapse: collapse !important; margin-top: 10px !important; }
+        th { background: #f1f5f9 !important; padding: 12px !important; text-align: center !important; }
+        td { padding: 12px !important; text-align: center !important; border-bottom: 1px solid #f1f5f9 !important; }
+
+        /* النتائج */
+        .results-grid { display: grid !important; grid-template-columns: 1fr 1fr !important; gap: 20px !important; }
+        .res-box { background-color: var(--primary-dark) !important; color: white !important; padding: 25px !important; border-radius: 16px !important; text-align: center !important; }
+        .res-val { font-size: 1.8em !important; font-weight: 800 !important; color: var(--accent-gold) !important; margin-top: 5px !important; }
+        
+        .footer { text-align: center !important; margin-top: 30px !important; color: #94a3b8 !important; font-size: 0.85em !important; }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <div class="card">
+        <h1>الجدوى الاستثمارية</h1>
+        
+        <div class="alert alert-warning">
+            <strong>تنبيه هام:</strong> يرجى إدخال أول مبلغ مستثمر (مثل تكلفة الأرض أو بدء المشروع) بقيمة <strong>سالبة</strong> (مثلاً: -100000000). الأقساط والمبالغ القادمة للشركة تدخل بقيمة موجبة.
+        </div>
+
+        <label style="font-weight: bold; margin-bottom: 5px; display: block;">معدل الخصم السنوي (Discount Rate %):</label>
+        <input type="number" id="discountRate" value="15" style="width: 120px; margin-bottom: 20px;" oninput="updateAll()">
+
+        <div class="input-row">
+            <input type="date" id="dateInput">
+            <input type="number" id="amountInput" placeholder="المصروفات بالسالب، الإيرادات بالموجب">
+            <button id="addBtn" class="btn-add" onclick="saveEntry()">إضافة حركة</button>
+        </div>
+
+        <table>
+            <thead><tr><th>التاريخ</th><th>المبلغ (جم)</th><th>إجراءات</th></tr></thead>
+            <tbody id="paymentTable"></tbody>
+        </table>
+    </div>
+
+    <div class="results-grid">
+        <div class="res-box">
+            <div>صافي القيمة الحالية (XNPV)</div>
+            <div class="res-val" id="xnpvResult">0 جم</div>
+        </div>
+        <div class="res-box">
+            <div>معدل العائد الداخلي (IRR)</div>
+            <div class="res-val" id="irrResult">0%</div>
+        </div>
+    </div>
+
+    <div class="card" style="margin-top: 20px;">
+        <div class="alert alert-info">
+            <strong>تحليل النتائج (XNPV):</strong><br>
+            • إذا كان الناتج أكبر من صفر: المشروع مربح ويضيف قيمة للشركة.<br>
+            • إذا كان الناتج أقل من صفر: المشروع خاسر ولا ننصح بالاستثمار فيه.
+        </div>
+        <div class="alert alert-success">
+            <strong>تحليل النتائج (IRR):</strong><br>
+            يعبر عن العائد السنوي المتوقع للاستثمار. كلما زادت هذه النسبة عن تكلفة رأس المال (معدل الخصم)، كان المشروع أكثر جاذبية وأماناً.
+        </div>
+    </div>
+
+    <div class="footer">By: ibrahim hassanen</div>
+</div>
+
+<script>
+    let payments = [];
+    let editIndex = null;
+
+    function saveEntry() {
+        const d = document.getElementById('dateInput').value;
+        const a = parseFloat(document.getElementById('amountInput').value);
+        if(!d || isNaN(a)) return alert("يرجى إدخال بيانات صحيحة");
+
+        if (editIndex !== null) {
+            payments[editIndex] = { date: d, amount: a };
+            editIndex = null;
+            document.getElementById('addBtn').innerText = "إضافة حركة";
+        } else {
+            payments.push({ date: d, amount: a });
+        }
+        payments.sort((a,b) => new Date(a.date) - new Date(b.date));
+        updateAll();
+        document.getElementById('dateInput').value = '';
+        document.getElementById('amountInput').value = '';
+    }
+
+    async function updateAll() {
+        updateTable();
+        
+        if (payments.length < 2) {
+            document.getElementById('xnpvResult').innerText = "0 جم";
+            document.getElementById('irrResult').innerText = "0%";
+            return;
+        }
+
+        // إرسال البيانات للسيرفر (Netlify Function) لحماية المعادلات
+        try {
+            const response = await fetch('/.netlify/functions/calculate', {
+                method: 'POST',
+                body: JSON.stringify({ 
+                    payments: payments, 
+                    discountRate: document.getElementById('discountRate').value 
+                })
+            });
+            const data = await response.json();
+            document.getElementById('xnpvResult').innerText = data.xnpv.toLocaleString() + " جم";
+            document.getElementById('irrResult').innerText = data.irr + "%";
+        } catch (error) {
+            console.error("خطأ في الاتصال بالسيرفر:", error);
+        }
+    }
+
+    function updateTable() {
+        const tbody = document.getElementById('paymentTable');
+        tbody.innerHTML = '';
+        payments.forEach((p, i) => {
+            tbody.innerHTML += `<tr>
+                <td>${p.date}</td>
+                <td>${p.amount.toLocaleString()}</td>
+                <td>
+                    <button class="btn-edit" onclick="editEntry(${i})">تعديل</button>
+                    <button class="btn-del" onclick="remove(${i})">حذف</button>
+                </td>
+            </tr>`;
+        });
+    }
+
+    function editEntry(i) {
+        editIndex = i;
+        document.getElementById('dateInput').value = payments[i].date;
+        document.getElementById('amountInput').value = payments[i].amount;
+        document.getElementById('addBtn').innerText = "حفظ التعديل";
+    }
+
+    function remove(i) { payments.splice(i,1); updateAll(); }
+</script>
+</body>
+</html>
